@@ -1,0 +1,499 @@
+{
+  "$schema": "https://palantir.com/schemas/workshop/v3/app-config.json",
+  "name": "IT Ticket Triage & Root Cause System",
+  "description": "AI-powered dashboard for IT managers to identify patterns, root causes, and automation opportunities across support tickets.",
+  "version": "1.0.0",
+  "icon": "wrench",
+  "theme": {
+    "primaryColor": "#0066CC",
+    "accentColor":  "#FF6B35"
+  },
+
+  "pages": [
+
+    {
+      "id": "overview",
+      "title": "Overview",
+      "icon": "chart-bar",
+      "layout": "grid",
+      "columns": 12,
+      "widgets": [
+
+        {
+          "id": "kpi-total-tickets",
+          "type": "metric",
+          "col": 1, "row": 1, "colSpan": 3, "rowSpan": 2,
+          "config": {
+            "label": "Total Tickets (All Time)",
+            "objectType": "ITTicket",
+            "aggregation": "COUNT",
+            "format": "number",
+            "comparison": { "type": "prior_period", "period": "30d", "label": "vs last 30 days" }
+          }
+        },
+
+        {
+          "id": "kpi-open-tickets",
+          "type": "metric",
+          "col": 4, "row": 1, "colSpan": 3, "rowSpan": 2,
+          "config": {
+            "label": "Open Tickets",
+            "objectType": "ITTicket",
+            "aggregation": "COUNT",
+            "filter": { "property": "status", "operator": "IN", "value": ["Open", "In Progress"] },
+            "colorThreshold": { "warn": 50, "critical": 100 }
+          }
+        },
+
+        {
+          "id": "kpi-sla-breach",
+          "type": "metric",
+          "col": 7, "row": 1, "colSpan": 3, "rowSpan": 2,
+          "config": {
+            "label": "SLA Breach Rate",
+            "objectType": "TicketCluster",
+            "property": "sla_breach_rate",
+            "aggregation": "AVG",
+            "format": "percent",
+            "colorThreshold": { "warn": 0.10, "critical": 0.20 }
+          }
+        },
+
+        {
+          "id": "kpi-avg-resolution",
+          "type": "metric",
+          "col": 10, "row": 1, "colSpan": 3, "rowSpan": 2,
+          "config": {
+            "label": "Avg Resolution Time",
+            "objectType": "ITTicket",
+            "property": "resolution_hours",
+            "aggregation": "AVG",
+            "format": "hours",
+            "filter": { "property": "status", "operator": "IN", "value": ["Resolved", "Closed"] }
+          }
+        },
+
+        {
+          "id": "chart-volume-over-time",
+          "type": "time-series-chart",
+          "col": 1, "row": 3, "colSpan": 7, "rowSpan": 4,
+          "config": {
+            "title": "Ticket Volume Over Time",
+            "objectType": "ITTicket",
+            "xAxis": { "property": "created_at", "granularity": "week" },
+            "series": [
+              { "label": "All Tickets", "aggregation": "COUNT", "color": "#0066CC" },
+              { "label": "Password Resets", "aggregation": "COUNT",
+                "filter": { "property": "subcategory", "operator": "EQ", "value": "Password Reset" },
+                "color": "#FF6B35" }
+            ],
+            "annotations": [
+              { "type": "threshold", "value": 60, "label": "Weekly spike alert", "color": "#E53935" }
+            ]
+          }
+        },
+
+        {
+          "id": "chart-category-breakdown",
+          "type": "donut-chart",
+          "col": 8, "row": 3, "colSpan": 5, "rowSpan": 4,
+          "config": {
+            "title": "Tickets by Sub-Category",
+            "objectType": "ITTicket",
+            "groupBy": "subcategory",
+            "aggregation": "COUNT",
+            "maxSlices": 8,
+            "showLegend": true
+          }
+        },
+
+        {
+          "id": "chart-dept-heatmap",
+          "type": "heatmap",
+          "col": 1, "row": 7, "colSpan": 12, "rowSpan": 4,
+          "config": {
+            "title": "Department × Sub-Category Ticket Heatmap",
+            "objectType": "TicketCluster",
+            "xAxis": "department",
+            "yAxis": "subcategory",
+            "value": { "property": "ticket_count", "aggregation": "SUM" },
+            "colorScale": "sequential-blue",
+            "tooltip": ["ticket_count", "sla_breach_rate", "avg_resolution_hours"]
+          }
+        },
+
+        {
+          "id": "filter-bar",
+          "type": "filter-group",
+          "col": 1, "row": 11, "colSpan": 12, "rowSpan": 1,
+          "config": {
+            "filters": [
+              { "label": "Department",  "property": "department",  "type": "multiselect" },
+              { "label": "Category",    "property": "category",    "type": "multiselect" },
+              { "label": "Priority",    "property": "priority",    "type": "multiselect" },
+              { "label": "Date Range",  "property": "created_at",  "type": "date-range"  }
+            ],
+            "applyTo": ["kpi-total-tickets","kpi-open-tickets","kpi-sla-breach",
+                        "kpi-avg-resolution","chart-volume-over-time",
+                        "chart-category-breakdown","chart-dept-heatmap"]
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "root-cause",
+      "title": "Root Cause Analysis",
+      "icon": "magnifying-glass",
+      "layout": "split",
+      "widgets": [
+
+        {
+          "id": "cluster-table",
+          "type": "object-table",
+          "position": "left",
+          "width": "40%",
+          "config": {
+            "title": "Ticket Clusters",
+            "objectType": "TicketCluster",
+            "columns": [
+              { "property": "subcategory",         "label": "Issue Type"       },
+              { "property": "department",           "label": "Department"       },
+              { "property": "ticket_count",         "label": "Volume"           },
+              { "property": "sla_breach_rate",      "label": "SLA Breach %", "format": "percent" },
+              { "property": "automability_score",   "label": "Auto Score",   "format": "badge",
+                "badgeThresholds": { "green": [0,39], "yellow": [40,69], "red": [70,100] } }
+            ],
+            "sortBy": "ticket_count",
+            "sortOrder": "desc",
+            "selectable": true,
+            "selectionVariable": "selectedCluster"
+          }
+        },
+
+        {
+          "id": "root-cause-panel",
+          "type": "aip-action-panel",
+          "position": "right",
+          "width": "60%",
+          "config": {
+            "title": "AI Root Cause Analysis",
+            "emptyState": "Select a cluster from the table to generate an AI analysis.",
+            "trigger": {
+              "type": "selection-change",
+              "watchVariable": "selectedCluster",
+              "function": "generateRootCauseReport",
+              "inputs": {
+                "cluster": "{{selectedCluster}}",
+                "recentTicketDescriptions": {
+                  "objectType": "ITTicket",
+                  "filter": {
+                    "property": "category_key",
+                    "operator": "EQ",
+                    "value": "{{selectedCluster.category_key}}"
+                  },
+                  "property": "description",
+                  "limit": 10
+                }
+              }
+            },
+            "outputLayout": [
+              { "field": "headline",                   "type": "heading"   },
+              { "field": "root_cause_analysis",        "type": "paragraph" },
+              { "field": "immediate_actions",          "type": "checklist", "label": "Immediate Actions" },
+              { "field": "longer_term_recommendation", "type": "paragraph", "label": "Long-Term Fix"     },
+              { "field": "confidence",                 "type": "badge",     "label": "AI Confidence"     }
+            ],
+            "actions": [
+              {
+                "label": "Generate Automation Plan →",
+                "icon": "arrow-right",
+                "navigate": { "page": "automation", "variable": "selectedCluster" }
+              }
+            ]
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "automation",
+      "title": "Automation Opportunities",
+      "icon": "lightning-bolt",
+      "layout": "grid",
+      "columns": 12,
+      "widgets": [
+
+        {
+          "id": "opportunity-rankings",
+          "type": "ranked-list",
+          "col": 1, "row": 1, "colSpan": 12, "rowSpan": 5,
+          "config": {
+            "title": "Top Automation Opportunities  (ranked by opportunity score)",
+            "objectType": "AutomationOpportunity",
+            "columns": [
+              { "property": "rank",                        "label": "#"              },
+              { "property": "subcategory",                 "label": "Issue Type"     },
+              { "property": "recommended_automation",      "label": "Automation"     },
+              { "property": "implementation_effort",       "label": "Effort",
+                "format": "badge",
+                "badgeColors": { "Quick Win": "green", "Medium Effort": "yellow", "Long Term": "red" } },
+              { "property": "projected_annual_tickets",    "label": "Annual Tickets" },
+              { "property": "estimated_annual_hours_saved","label": "Hrs Saved / Yr" },
+              { "property": "departments_affected",        "label": "Depts Affected" },
+              { "property": "opportunity_score",           "label": "Score"          }
+            ],
+            "selectable": true,
+            "selectionVariable": "selectedOpportunity"
+          }
+        },
+
+        {
+          "id": "hours-saved-bar",
+          "type": "bar-chart",
+          "col": 1, "row": 6, "colSpan": 6, "rowSpan": 4,
+          "config": {
+            "title": "Estimated Annual Agent-Hours Saved by Automation",
+            "objectType": "AutomationOpportunity",
+            "xAxis": "subcategory",
+            "yAxis": { "property": "estimated_annual_hours_saved", "aggregation": "SUM" },
+            "colorBy": "implementation_effort",
+            "colorMap": { "Quick Win": "#2E7D32", "Medium Effort": "#F57F17", "Long Term": "#C62828" }
+          }
+        },
+
+        {
+          "id": "effort-scatter",
+          "type": "scatter-chart",
+          "col": 7, "row": 6, "colSpan": 6, "rowSpan": 4,
+          "config": {
+            "title": "Opportunity Score vs Hours Saved",
+            "objectType": "AutomationOpportunity",
+            "xAxis": { "property": "opportunity_score",            "label": "Opportunity Score"    },
+            "yAxis": { "property": "estimated_annual_hours_saved", "label": "Est. Hours Saved / yr" },
+            "sizeBy": "projected_annual_tickets",
+            "colorBy": "implementation_effort",
+            "tooltip": ["subcategory", "recommended_automation", "departments_affected"]
+          }
+        },
+
+        {
+          "id": "automation-plan-panel",
+          "type": "aip-action-panel",
+          "col": 1, "row": 10, "colSpan": 12, "rowSpan": 5,
+          "config": {
+            "title": "AI-Generated Implementation Plan",
+            "emptyState": "Select an automation opportunity above to generate a detailed plan.",
+            "trigger": {
+              "type": "selection-change",
+              "watchVariable": "selectedOpportunity",
+              "function": "suggestAutomationPlan",
+              "inputs": { "opportunity": "{{selectedOpportunity}}" }
+            },
+            "outputLayout": [
+              { "field": "project_title",          "type": "heading"    },
+              { "field": "executive_summary",       "type": "paragraph"  },
+              { "field": "implementation_steps",    "type": "step-list"  },
+              { "field": "tools_recommended",       "type": "tag-list",  "label": "Tools"        },
+              { "field": "estimated_roi_statement", "type": "highlight", "label": "ROI Estimate" },
+              { "field": "risks",                   "type": "checklist", "label": "Risks"        }
+            ],
+            "actions": [
+              { "label": "Export as PDF",   "icon": "download",  "action": "export-pdf"   },
+              { "label": "Create Jira Epic", "icon": "external-link", "action": "webhook",
+                "webhookVariable": "jiraIntegrationUrl" }
+            ]
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "live-triage",
+      "title": "Live Ticket Triage",
+      "icon": "inbox",
+      "layout": "split",
+      "widgets": [
+
+        {
+          "id": "ticket-queue",
+          "type": "object-table",
+          "position": "left",
+          "width": "45%",
+          "config": {
+            "title": "Open Ticket Queue",
+            "objectType": "ITTicket",
+            "filter": { "property": "status", "operator": "IN", "value": ["Open", "In Progress"] },
+            "columns": [
+              { "property": "created_at",   "label": "Submitted",    "format": "relative-time" },
+              { "property": "submitter_name","label": "Submitter"    },
+              { "property": "department",    "label": "Department"   },
+              { "property": "priority",      "label": "Priority",
+                "format": "badge",
+                "badgeColors": { "Critical": "red", "High": "orange", "Medium": "yellow", "Low": "green" } },
+              { "property": "description",   "label": "Description", "truncate": 60 }
+            ],
+            "sortBy": "urgency_score",
+            "sortOrder": "desc",
+            "selectable": true,
+            "selectionVariable": "selectedTicket"
+          }
+        },
+
+        {
+          "id": "ticket-detail",
+          "type": "detail-panel",
+          "position": "right",
+          "width": "55%",
+          "config": {
+            "title": "Ticket Detail & AI Triage",
+            "boundTo": "selectedTicket",
+            "sections": [
+              {
+                "label": "Ticket Info",
+                "fields": [
+                  "submitter_name", "submitter_email", "department",
+                  "created_at", "priority", "status", "assigned_agent"
+                ]
+              },
+              {
+                "label": "Description",
+                "fields": ["description"]
+              }
+            ],
+            "aipSection": {
+              "label": "AI Classification (auto-runs on selection)",
+              "function": "classifyTicket",
+              "inputs": {
+                "description": "{{selectedTicket.description}}",
+                "submitterDepartment": "{{selectedTicket.department}}"
+              },
+              "outputLayout": [
+                { "field": "predicted_category",    "label": "Category"           },
+                { "field": "predicted_subcategory", "label": "Sub-Category"       },
+                { "field": "suggested_priority",    "label": "Suggested Priority", "format": "badge" },
+                { "field": "triage_note",           "label": "Guidance for Agent" },
+                { "field": "estimated_resolution_hours", "label": "Est. Resolution (hrs)" }
+              ]
+            },
+            "actions": [
+              { "label": "Accept AI Classification", "action": "update-object",
+                "updates": {
+                  "category":   "{{aiOutput.predicted_category}}",
+                  "subcategory":"{{aiOutput.predicted_subcategory}}",
+                  "priority":   "{{aiOutput.suggested_priority}}"
+                }
+              },
+              { "label": "Assign to Me", "action": "update-object",
+                "updates": { "assigned_agent": "{{currentUser.email}}", "status": "In Progress" }
+              }
+            ]
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "manager-brief",
+      "title": "Manager Brief",
+      "icon": "clipboard",
+      "layout": "grid",
+      "columns": 12,
+      "widgets": [
+
+        {
+          "id": "weekly-brief-button",
+          "type": "action-button",
+          "col": 1, "row": 1, "colSpan": 3, "rowSpan": 1,
+          "config": {
+            "label": "Generate This Week's Brief",
+            "icon": "sparkles",
+            "variant": "primary",
+            "function": "summariseWeekForManager",
+            "inputs": {
+              "currentWeekStats": {
+                "source": "computed",
+                "objectType": "ITTicket",
+                "dateFilter": { "property": "created_at", "range": "last_7d" }
+              },
+              "priorFourWeekAvg": {
+                "source": "computed",
+                "objectType": "ITTicket",
+                "dateFilter": { "property": "created_at", "range": "prior_28d_avg" }
+              }
+            },
+            "outputVariable": "weeklyBrief"
+          }
+        },
+
+        {
+          "id": "brief-sentiment-badge",
+          "type": "variable-display",
+          "col": 4, "row": 1, "colSpan": 2, "rowSpan": 1,
+          "config": {
+            "variable": "weeklyBrief.sentiment",
+            "format": "badge",
+            "badgeColors": {
+              "Positive": "green",
+              "Neutral": "blue",
+              "Attention Required": "red"
+            }
+          }
+        },
+
+        {
+          "id": "brief-action-item",
+          "type": "callout",
+          "col": 6, "row": 1, "colSpan": 7, "rowSpan": 1,
+          "config": {
+            "icon": "exclamation-triangle",
+            "label": "Top Action Item",
+            "variable": "weeklyBrief.top_action_item",
+            "variant": "warning"
+          }
+        },
+
+        {
+          "id": "brief-content",
+          "type": "html-renderer",
+          "col": 1, "row": 2, "colSpan": 12, "rowSpan": 6,
+          "config": {
+            "variable": "weeklyBrief.digest_html",
+            "emptyState": "Click 'Generate This Week's Brief' above."
+          }
+        },
+
+        {
+          "id": "aip-chat",
+          "type": "aip-chat",
+          "col": 1, "row": 8, "colSpan": 12, "rowSpan": 5,
+          "config": {
+            "title": "Ask the Data",
+            "placeholder": "e.g. 'Why did WiFi tickets spike in March?' or 'Which department has the worst SLA record?'",
+            "function": "answerAnalystQuestion",
+            "contextVariables": {
+              "dataContext": {
+                "source": "computed",
+                "objectType": "ITTicket"
+              }
+            },
+            "showCaveats": true
+          }
+        }
+      ]
+    }
+  ],
+
+  "globalVariables": [
+    { "name": "selectedCluster",      "type": "object",  "objectType": "TicketCluster"           },
+    { "name": "selectedOpportunity",  "type": "object",  "objectType": "AutomationOpportunity"   },
+    { "name": "selectedTicket",       "type": "object",  "objectType": "ITTicket"                },
+    { "name": "weeklyBrief",          "type": "object"                                           },
+    { "name": "jiraIntegrationUrl",   "type": "string",  "default": ""                           }
+  ],
+
+  "navigation": {
+    "style": "sidebar",
+    "pageOrder": ["overview", "root-cause", "automation", "live-triage", "manager-brief"]
+  }
+}

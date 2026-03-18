@@ -1,0 +1,210 @@
+# Foundry Ontology – IT Ticket Triage System
+# ===========================================
+# Object types defined here map to the Gold-layer datasets and are
+# surfaced in Workshop widgets and the AIP chat context.
+
+apiVersion: ontology/v2
+namespace: it-triage
+
+objectTypes:
+
+  # -----------------------------------------------------------------------
+  # ITTicket  (backed by /it-triage/silver/tickets)
+  # -----------------------------------------------------------------------
+  - name: ITTicket
+    displayName: IT Ticket
+    primaryKey: ticket_id
+    dataset: /it-triage/silver/tickets
+    titleProperty: subcategory
+    description: A single IT support ticket submitted by an employee.
+
+    properties:
+      ticket_id:
+        type: string
+        displayName: Ticket ID
+      created_at:
+        type: timestamp
+        displayName: Created At
+      submitter_name:
+        type: string
+        displayName: Submitter
+      submitter_email:
+        type: string
+        displayName: Submitter Email
+      department:
+        type: string
+        displayName: Department
+      category:
+        type: string
+        displayName: Category
+      subcategory:
+        type: string
+        displayName: Sub-Category
+      priority:
+        type: string
+        displayName: Priority
+      status:
+        type: string
+        displayName: Status
+      assigned_agent:
+        type: string
+        displayName: Assigned Agent
+      description:
+        type: string
+        displayName: Description
+      resolution_hours:
+        type: double
+        displayName: Resolution Time (hrs)
+      satisfaction_score:
+        type: integer
+        displayName: Satisfaction Score
+      urgency_score:
+        type: integer
+        displayName: Urgency Score
+      sla_breached:
+        type: boolean
+        displayName: SLA Breached
+      is_repeat_submitter:
+        type: boolean
+        displayName: Repeat Submitter
+      time_of_day:
+        type: string
+        displayName: Time of Day
+      category_key:
+        type: string
+        displayName: Category Key
+
+    searchable:
+      - description
+      - submitter_name
+      - department
+      - subcategory
+
+  # -----------------------------------------------------------------------
+  # TicketCluster  (backed by /it-triage/gold/ticket_clusters)
+  # -----------------------------------------------------------------------
+  - name: TicketCluster
+    displayName: Ticket Cluster
+    primaryKey: cluster_id
+    dataset: /it-triage/gold/ticket_clusters
+    titleProperty: subcategory
+    description: >
+      Aggregated view of tickets sharing the same issue type, department,
+      and month. Used for root-cause analysis and trend detection.
+
+    properties:
+      cluster_id:
+        type: string
+        displayName: Cluster ID
+      category:
+        type: string
+        displayName: Category
+      subcategory:
+        type: string
+        displayName: Sub-Category
+      department:
+        type: string
+        displayName: Department
+      created_month:
+        type: integer
+        displayName: Month
+      ticket_count:
+        type: integer
+        displayName: Ticket Volume
+      unique_submitters:
+        type: integer
+        displayName: Unique Submitters
+      avg_resolution_hours:
+        type: double
+        displayName: Avg Resolution (hrs)
+      median_resolution_hours:
+        type: double
+        displayName: Median Resolution (hrs)
+      avg_satisfaction:
+        type: double
+        displayName: Avg Satisfaction
+      sla_breaches:
+        type: integer
+        displayName: SLA Breaches
+      sla_breach_rate:
+        type: double
+        displayName: SLA Breach Rate
+      automability_score:
+        type: double
+        displayName: Automability Score
+      open_tickets:
+        type: integer
+        displayName: Open Tickets
+      repeat_submitter_tickets:
+        type: integer
+        displayName: Repeat Submitter Tickets
+
+  # -----------------------------------------------------------------------
+  # AutomationOpportunity  (backed by /it-triage/gold/automation_opportunities)
+  # -----------------------------------------------------------------------
+  - name: AutomationOpportunity
+    displayName: Automation Opportunity
+    primaryKey: opportunity_id
+    dataset: /it-triage/gold/automation_opportunities
+    titleProperty: recommended_automation
+    description: >
+      A ranked automation recommendation derived from high-volume,
+      repetitive ticket clusters.
+
+    properties:
+      opportunity_id:
+        type: string
+        displayName: Opportunity ID
+      rank:
+        type: integer
+        displayName: Rank
+      subcategory:
+        type: string
+        displayName: Issue Type
+      recommended_automation:
+        type: string
+        displayName: Recommended Automation
+      implementation_effort:
+        type: string
+        displayName: Effort Tier
+      total_tickets:
+        type: integer
+        displayName: Total Tickets (Historical)
+      projected_annual_tickets:
+        type: integer
+        displayName: Projected Annual Tickets
+      estimated_annual_hours_saved:
+        type: double
+        displayName: Est. Annual Agent-Hours Saved
+      avg_satisfaction:
+        type: double
+        displayName: Avg Satisfaction Score
+      departments_affected:
+        type: integer
+        displayName: Departments Affected
+      opportunity_score:
+        type: double
+        displayName: Opportunity Score
+
+
+links:
+
+  # ITTicket → TicketCluster  (many tickets belong to one cluster per month)
+  - name: TicketBelongsToCluster
+    displayName: Belongs To Cluster
+    from: ITTicket
+    to: TicketCluster
+    cardinality: MANY_TO_ONE
+    joinOn:
+      from: category_key
+      to:   category_key
+
+  # TicketCluster → AutomationOpportunity  (cluster informs opportunity)
+  - name: ClusterInformsOpportunity
+    displayName: Informs Automation Opportunity
+    from: TicketCluster
+    to: AutomationOpportunity
+    cardinality: MANY_TO_ONE
+    joinOn:
+      from: category_key
+      to:   category_key

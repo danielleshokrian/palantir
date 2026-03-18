@@ -1,0 +1,71 @@
+# AIP Logic function manifest
+# Foundry reads this to register functions in the platform.
+
+apiVersion: v1
+kind: FunctionsManifest
+name: it-ticket-triage-functions
+version: 1.0.0
+description: >
+  AI-powered functions for the IT Ticket Triage & Root Cause System.
+  All functions call Claude via AIP Logic and are designed to be invoked
+  from Workshop widgets.
+
+language: typescript
+entrypoint: src/ticketTriage.ts
+
+functions:
+  - name: classifyTicket
+    description: Real-time triage classification of a new ticket description.
+    inputs:
+      - name: description
+        type: string
+      - name: submitterDepartment
+        type: string
+    output: object
+
+  - name: generateRootCauseReport
+    description: >
+      LLM-generated root-cause analysis for a selected ticket cluster.
+      Returns a headline finding, analysis, immediate actions, and long-term fix.
+    inputs:
+      - name: cluster
+        type: object
+      - name: recentTicketDescriptions
+        type: array<string>
+    output: object
+
+  - name: suggestAutomationPlan
+    description: >
+      Detailed implementation plan for a given automation opportunity,
+      including steps, tools, ROI statement, and risks.
+    inputs:
+      - name: opportunity
+        type: object
+    output: object
+
+  - name: summariseWeekForManager
+    description: >
+      Monday-morning IT operations digest comparing current week to
+      prior 4-week average. Returns HTML body + top action item.
+    inputs:
+      - name: currentWeekStats
+        type: object
+      - name: priorFourWeekAvg
+        type: object
+    output: object
+
+  - name: answerAnalystQuestion
+    description: >
+      Free-form AIP chat grounded in aggregated ticket data context.
+    inputs:
+      - name: question
+        type: string
+      - name: dataContext
+        type: object
+    output: object
+
+model:
+  provider: anthropic
+  model: claude-opus-4-6          # override to claude-haiku-4-5 for lower-latency triage
+  temperature: 0.2                # low temp for structured JSON outputs
+  maxTokens: 800
